@@ -1,0 +1,6 @@
+{
+  "name": "TouchShield",
+  "description": "Samsung Game Booster style touch protection overlay for any user-selected app",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
