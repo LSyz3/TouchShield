@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -26,13 +27,15 @@ data class UiState(
     val filteredApps: List<AppInfo> = emptyList(),
     val searchQuery: String = "",
     val monitoredPackages: Set<String> = emptySet(),
-    val dimLevel: Float = 0.75f,
+    val dimLevel: Float = 0.85f,
     val unlockMode: String = "double_tap",
     val showFloatingButton: Boolean = true,
+    val amoledMode: Boolean = true,
     val isServiceActive: Boolean = false,
     val hasOverlayPermission: Boolean = false,
     val hasUsageStatsPermission: Boolean = false,
     val hasNotificationPermission: Boolean = true,
+    val isBatteryOptimizationIgnored: Boolean = true,
     val isLoading: Boolean = true
 )
 
@@ -64,6 +67,7 @@ class MainViewModel : ViewModel() {
                 dimLevel = prefs.dimLevel,
                 unlockMode = prefs.unlockMode,
                 showFloatingButton = prefs.showFloatingButton,
+                amoledMode = prefs.amoledMode,
                 isServiceActive = prefs.isServiceActive
             )
         }
@@ -85,11 +89,19 @@ class MainViewModel : ViewModel() {
             true
         }
 
+        val batteryIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+            powerManager.isIgnoringBatteryOptimizations(appContext.packageName)
+        } else {
+            true
+        }
+
         _state.update {
             it.copy(
                 hasOverlayPermission = overlay,
                 hasUsageStatsPermission = usage,
-                hasNotificationPermission = notification
+                hasNotificationPermission = notification,
+                isBatteryOptimizationIgnored = batteryIgnored
             )
         }
     }
@@ -159,9 +171,10 @@ class MainViewModel : ViewModel() {
     }
 
     fun setDimLevel(level: Float, context: Context) {
+        val clamped = level.coerceIn(0.5f, 1.0f)
         val prefsManager = PreferencesManager(context.applicationContext)
-        prefsManager.dimLevel = level
-        _state.update { it.copy(dimLevel = level) }
+        prefsManager.dimLevel = clamped
+        _state.update { it.copy(dimLevel = clamped) }
     }
 
     fun setUnlockMode(mode: String, context: Context) {
@@ -174,6 +187,12 @@ class MainViewModel : ViewModel() {
         val prefsManager = PreferencesManager(context.applicationContext)
         prefsManager.showFloatingButton = enabled
         _state.update { it.copy(showFloatingButton = enabled) }
+    }
+
+    fun setAmoledMode(enabled: Boolean, context: Context) {
+        val prefsManager = PreferencesManager(context.applicationContext)
+        prefsManager.amoledMode = enabled
+        _state.update { it.copy(amoledMode = enabled) }
     }
 
     fun toggleService(context: Context) {

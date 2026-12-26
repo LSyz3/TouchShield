@@ -95,6 +95,13 @@ class FloatingShieldManager(context: Context) {
             gravity = Gravity.TOP or Gravity.START
             x = prefs.floatingButtonX
             y = prefs.floatingButtonY
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         val owner = FloatingLifecycleOwner().apply {
@@ -109,7 +116,7 @@ class FloatingShieldManager(context: Context) {
             setViewTreeSavedStateRegistryOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setContent {
-                MyApplicationTheme {
+                MyApplicationTheme(amoledBlack = prefs.amoledMode) {
                     FloatingShieldButton(
                         onClick = onActivateClick,
                         onDrag = { dx, dy ->

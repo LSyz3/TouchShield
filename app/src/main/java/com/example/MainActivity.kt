@@ -82,56 +82,58 @@ fun TouchShieldApp(viewModel: MainViewModel = viewModel()) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("TouchShield") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                actions = {
-                    IconButton(
-                        onClick = { viewModel.testOverlay(context) },
-                        modifier = Modifier.testTag("test_overlay_btn")
-                    ) {
-                        Icon(Icons.Default.Shield, contentDescription = "Test Overlay")
+    MyApplicationTheme(amoledBlack = state.amoledMode) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("TouchShield") },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    actions = {
+                        IconButton(
+                            onClick = { viewModel.testOverlay(context) },
+                            modifier = Modifier.testTag("test_overlay_btn")
+                        ) {
+                            Icon(Icons.Default.Shield, contentDescription = "Test Overlay")
+                        }
                     }
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = { Icon(Icons.Default.Dashboard, contentDescription = "Dashboard") },
+                        label = { Text("Dashboard") },
+                        modifier = Modifier.testTag("nav_dashboard")
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = { Icon(Icons.Default.Apps, contentDescription = "Apps") },
+                        label = { Text("Protected Apps") },
+                        modifier = Modifier.testTag("nav_apps")
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
+                        label = { Text("Settings") },
+                        modifier = Modifier.testTag("nav_settings")
+                    )
                 }
-            )
-        },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Dashboard, contentDescription = "Dashboard") },
-                    label = { Text("Dashboard") },
-                    modifier = Modifier.testTag("nav_dashboard")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Apps, contentDescription = "Apps") },
-                    label = { Text("Protected Apps") },
-                    modifier = Modifier.testTag("nav_apps")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings") },
-                    modifier = Modifier.testTag("nav_settings")
-                )
-            }
-        },
-        contentWindowInsets = WindowInsets.safeDrawing
-    ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
-            when (selectedTab) {
-                0 -> DashboardScreen(viewModel)
-                1 -> AppSelectorScreen(viewModel)
-                2 -> SettingsScreen(viewModel)
+            },
+            contentWindowInsets = WindowInsets.safeDrawing
+        ) { innerPadding ->
+            Box(modifier = Modifier.padding(innerPadding)) {
+                when (selectedTab) {
+                    0 -> DashboardScreen(viewModel)
+                    1 -> AppSelectorScreen(viewModel)
+                    2 -> SettingsScreen(viewModel)
+                }
             }
         }
     }
@@ -250,6 +252,18 @@ fun DashboardScreen(viewModel: MainViewModel) {
                             }
                         },
                         testTag = "perm_notification"
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PermissionRow(
+                        title = "Unrestricted Battery (Samsung One UI)",
+                        description = "Prevents sleeping-app limits from stopping TouchShield",
+                        isGranted = state.isBatteryOptimizationIgnored,
+                        onRequest = {
+                            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            context.startActivity(intent)
+                        },
+                        testTag = "perm_battery"
                     )
                 }
             }
@@ -400,20 +414,60 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
         item {
             Card {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("AMOLED Mode (Samsung)", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Pure #000000 pixels, full cutout/edge-bar coverage, and anti-burn-in pixel shift.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = state.amoledMode,
+                        onCheckedChange = { viewModel.setAmoledMode(it, context) },
+                        modifier = Modifier.testTag("amoled_mode_switch")
+                    )
+                }
+            }
+        }
+
+        item {
+            Card {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Screen Dim Level", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(8.dp))
                     Slider(
                         value = state.dimLevel,
                         onValueChange = { viewModel.setDimLevel(it, context) },
-                        valueRange = 0.5f..0.95f,
+                        valueRange = 0.5f..1.0f,
                         modifier = Modifier.testTag("dim_level_slider")
                     )
-                    Text(
-                        text = "Dim Intensity: ${(state.dimLevel * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    val dimPercent = (state.dimLevel * 100).toInt()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (dimPercent >= 100) "Dim Intensity: 100% (AMOLED Pure Black)" else "Dim Intensity: $dimPercent%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FilterChip(
+                            selected = dimPercent >= 100,
+                            onClick = { viewModel.setDimLevel(1.0f, context) },
+                            label = { Text("100% Black") },
+                            modifier = Modifier.testTag("chip_pure_black")
+                        )
+                    }
                 }
             }
         }

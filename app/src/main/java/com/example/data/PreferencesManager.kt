@@ -14,6 +14,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_SHOW_FLOATING_BUTTON = "show_floating_button"
         private const val KEY_FLOATING_X = "floating_x"
         private const val KEY_FLOATING_Y = "floating_y"
+        private const val KEY_AMOLED_MODE = "amoled_mode"
     }
 
     fun getMonitoredApps(): Set<String> {
@@ -39,8 +40,8 @@ class PreferencesManager(context: Context) {
     }
 
     var dimLevel: Float
-        get() = prefs.getFloat(KEY_DIM_LEVEL, 0.75f)
-        set(value) = prefs.edit().putFloat(KEY_DIM_LEVEL, value).apply()
+        get() = prefs.getFloat(KEY_DIM_LEVEL, 0.85f)
+        set(value) = prefs.edit().putFloat(KEY_DIM_LEVEL, value.coerceIn(0.5f, 1.0f)).apply()
 
     var unlockMode: String
         get() = prefs.getString(KEY_UNLOCK_MODE, "double_tap") ?: "double_tap"
@@ -53,6 +54,10 @@ class PreferencesManager(context: Context) {
     var showFloatingButton: Boolean
         get() = prefs.getBoolean(KEY_SHOW_FLOATING_BUTTON, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_FLOATING_BUTTON, value).apply()
+
+    var amoledMode: Boolean
+        get() = prefs.getBoolean(KEY_AMOLED_MODE, true)
+        set(value) = prefs.edit().putBoolean(KEY_AMOLED_MODE, value).apply()
 
     var floatingButtonX: Int
         get() = prefs.getInt(KEY_FLOATING_X, 24)

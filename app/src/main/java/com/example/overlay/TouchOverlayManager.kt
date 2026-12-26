@@ -5,8 +5,10 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -107,7 +109,11 @@ class TouchOverlayManager(context: Context) {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.CENTER
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
@@ -125,10 +131,11 @@ class TouchOverlayManager(context: Context) {
             setViewTreeSavedStateRegistryOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setContent {
-                MyApplicationTheme {
+                MyApplicationTheme(amoledBlack = prefs.amoledMode) {
                     TouchOverlayContent(
                         dimLevel = prefs.dimLevel,
                         unlockMode = prefs.unlockMode,
+                        amoledMode = prefs.amoledMode,
                         onUnlock = {
                             hideOverlay()
                             onUnlockedCallback?.invoke()
@@ -185,10 +192,12 @@ class TouchOverlayManager(context: Context) {
 fun TouchOverlayContent(
     dimLevel: Float,
     unlockMode: String,
+    amoledMode: Boolean = true,
     onUnlock: () -> Unit
 ) {
     var tapCount by remember { mutableIntStateOf(0) }
     var showUnlockPill by remember { mutableStateOf(false) }
+    var pixelShiftStep by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(tapCount) {
         if (tapCount > 0) {
@@ -204,7 +213,66 @@ fun TouchOverlayContent(
         }
     }
 
-    val backgroundColor = Color.Black.copy(alpha = dimLevel.coerceIn(0.3f, 0.95f))
+    // Subtle pixel-shift every 30s in AMOLED mode to prevent Samsung OLED burn-in
+    LaunchedEffect(amoledMode) {
+        if (amoledMode) {
+            while (true) {
+                delay(30_000L)
+                pixelShiftStep = (pixelShiftStep + 1) % 8
+            }
+        } else {
+            pixelShiftStep = 0
+        }
+    }
+
+    val targetShiftX = if (amoledMode) {
+        when (pixelShiftStep) {
+            1, 2 -> 14.dp
+            3, 4 -> 0.dp
+            5, 6 -> (-14).dp
+            else -> 0.dp
+        }
+    } else 0.dp
+
+    val targetShiftY = if (amoledMode) {
+        when (pixelShiftStep) {
+            2, 3 -> (-12).dp
+            4, 5 -> 8.dp
+            6, 7 -> (-6).dp
+            else -> 0.dp
+        }
+    } else 0.dp
+
+    val shiftX by animateDpAsState(targetValue = targetShiftX, label = "amoled_shift_x")
+    val shiftY by animateDpAsState(targetValue = targetShiftY, label = "amoled_shift_y")
+
+    val effectiveAlpha = dimLevel.coerceIn(0.3f, 1.0f)
+    val backgroundColor = Color.Black.copy(alpha = effectiveAlpha)
+
+    val pillAlpha by animateFloatAsState(
+        targetValue = when {
+            showUnlockPill -> 0.95f
+            amoledMode -> 0.18f
+            else -> 0.35f
+        },
+        label = "pill_alpha"
+    )
+
+    val pillContainerColor = if (amoledMode) {
+        Color(0xFF0A0A0A)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
+    }
+    val pillContentColor = if (amoledMode) {
+        Color(0xFFB8B8B8)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val pillBorder = if (amoledMode) {
+        BorderStroke(1.dp, Color(0xFF262626))
+    } else {
+        null
+    }
 
     Box(
         modifier = Modifier
@@ -232,14 +300,16 @@ fun TouchOverlayContent(
     ) {
         Column(
             modifier = Modifier
-                .padding(bottom = 64.dp)
-                .alpha(if (showUnlockPill) 0.95f else 0.4f),
+                .padding(bottom = 72.dp)
+                .offset(x = shiftX, y = shiftY)
+                .alpha(pillAlpha),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
                 shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
-                tonalElevation = 8.dp,
+                color = pillContainerColor,
+                border = pillBorder,
+                tonalElevation = if (amoledMode) 0.dp else 8.dp,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(32.dp))
@@ -268,20 +338,20 @@ fun TouchOverlayContent(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Unlock Touch Protection",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = pillContentColor
                     )
                     Text(
                         text = if (unlockMode == "double_tap") "Double-tap to unlock" else "Hold to unlock",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = pillContentColor
                     )
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Touch Protection Active",
+                text = if (amoledMode) "AMOLED Touch Protection Active" else "Touch Protection Active",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.7f)
+                color = Color.White.copy(alpha = if (amoledMode) 0.55f else 0.7f)
             )
         }
     }
